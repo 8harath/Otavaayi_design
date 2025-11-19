@@ -2,8 +2,11 @@
 
 import { useState, useEffect, useMemo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, Search, Download, Share2, Heart, Eye } from "lucide-react"
+import { X, Search, Download, Share2, Heart, Eye, Grid3x3, Grid2x2, LayoutGrid } from "lucide-react"
 import Image from "next/image"
+import { getPosterBlurDataURL } from "@/lib/blur-placeholder"
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
+import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 
 interface Poster {
   id: number
@@ -18,6 +21,8 @@ interface Poster {
   slug?: string
   views?: number
   likes?: number
+  primaryColor?: string
+  client?: string
 }
 
 const posters: Poster[] = [
@@ -33,7 +38,9 @@ const posters: Poster[] = [
     tags: ["Tamil music", "8C Records", "minimal design", "typography", "Otavaayi Design"],
     slug: "kaasu-illa-maame-music-poster",
     views: 1250,
-    likes: 89
+    likes: 89,
+    primaryColor: "red",
+    client: "8C Records"
   },
   {
     id: 2,
@@ -47,7 +54,9 @@ const posters: Poster[] = [
     tags: ["wanted poster", "Tamil culture", "8C Records", "Tony Sam", "layered design", "Kishore Designer"],
     slug: "kuruma-wanted-poster-design",
     views: 980,
-    likes: 76
+    likes: 76,
+    primaryColor: "gray",
+    client: "8C Records"
   },
   {
     id: 3,
@@ -89,7 +98,9 @@ const posters: Poster[] = [
     tags: ["Quentin Tarantino", "western poster", "film poster design", "symbolic design", "Otavaayi Design"],
     slug: "hateful-8-western-film-poster",
     views: 1789,
-    likes: 145
+    likes: 145,
+    primaryColor: "red",
+    client: "Personal Project"
   },
   {
     id: 6,
@@ -220,6 +231,8 @@ const posters: Poster[] = [
 ]
 
 const categories = ["All", "Film Poster", "Music Poster", "Fan Art"];
+const colors = ["All Colors", "red", "blue", "green", "yellow", "orange", "purple", "gray"];
+const years = ["All Years", "2024", "2023", "2022"];
 
 export default function PosterGallery() {
   const [selectedPoster, setSelectedPoster] = useState<Poster | null>(null)
@@ -228,11 +241,41 @@ export default function PosterGallery() {
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [favorites, setFavorites] = useState<number[]>([])
   const [sortBy, setSortBy] = useState<"newest" | "popular" | "title">("newest")
+  const [gridCols, setGridCols] = useState<2 | 3 | 4>(3)
+  const [colorFilter, setColorFilter] = useState("All Colors")
+  const [yearFilter, setYearFilter] = useState("All Years")
+  const [clientFilter, setClientFilter] = useState("All Clients")
+  const [displayedCount, setDisplayedCount] = useState(9)
+  const [isLoading, setIsLoading] = useState(false)
 
-  // Enhanced filtering with search
+  // Get unique clients for filter
+  const clients = useMemo(() => {
+    const uniqueClients = new Set<string>()
+    posters.forEach(poster => {
+      if (poster.client) uniqueClients.add(poster.client)
+    })
+    return ["All Clients", ...Array.from(uniqueClients).sort()]
+  }, [])
+
+  // Enhanced filtering with search and advanced filters
   const filteredPosters = useMemo(() => {
     let filtered = filter === "All" ? posters : posters.filter((poster) => poster.category === filter)
-    
+
+    // Color filter
+    if (colorFilter !== "All Colors") {
+      filtered = filtered.filter((poster) => poster.primaryColor === colorFilter)
+    }
+
+    // Year filter
+    if (yearFilter !== "All Years") {
+      filtered = filtered.filter((poster) => poster.year === yearFilter)
+    }
+
+    // Client filter
+    if (clientFilter !== "All Clients") {
+      filtered = filtered.filter((poster) => poster.client === clientFilter)
+    }
+
     if (searchTerm) {
       filtered = filtered.filter((poster) =>
         poster.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -256,7 +299,7 @@ export default function PosterGallery() {
     })
 
     return filtered
-  }, [filter, searchTerm, sortBy])
+  }, [filter, searchTerm, sortBy, colorFilter, yearFilter, clientFilter])
 
   // Share functionality
   const sharePost = async (poster: Poster) => {
@@ -306,6 +349,55 @@ export default function PosterGallery() {
     }
   }, [selectedPoster])
 
+  // Infinite scroll - get currently displayed posters
+  const displayedPosters = useMemo(() => {
+    return filteredPosters.slice(0, displayedCount)
+  }, [filteredPosters, displayedCount])
+
+  // Load more posters for infinite scroll
+  const loadMore = () => {
+    if (displayedCount < filteredPosters.length) {
+      setIsLoading(true)
+      setTimeout(() => {
+        setDisplayedCount(prev => Math.min(prev + 9, filteredPosters.length))
+        setIsLoading(false)
+      }, 500)
+    }
+  }
+
+  // Reset displayed count when filters change
+  useEffect(() => {
+    setDisplayedCount(9)
+  }, [filter, searchTerm, colorFilter, yearFilter, clientFilter, sortBy])
+
+  // Infinite scroll ref
+  const loadingRef = useInfiniteScroll({
+    hasMore: displayedCount < filteredPosters.length,
+    isLoading,
+    onLoadMore: loadMore,
+    threshold: 0.5
+  })
+
+  // Navigate between posters
+  const navigatePoster = (direction: 'next' | 'prev') => {
+    if (!selectedPoster) return
+    const currentIndex = filteredPosters.findIndex(p => p.id === selectedPoster.id)
+    if (direction === 'next' && currentIndex < filteredPosters.length - 1) {
+      setSelectedPoster(filteredPosters[currentIndex + 1])
+    } else if (direction === 'prev' && currentIndex > 0) {
+      setSelectedPoster(filteredPosters[currentIndex - 1])
+    }
+  }
+
+  // Keyboard shortcuts
+  useKeyboardShortcuts([
+    { key: 'Escape', callback: () => setSelectedPoster(null) },
+    { key: 'ArrowRight', callback: () => navigatePoster('next') },
+    { key: 'ArrowLeft', callback: () => navigatePoster('prev') },
+    { key: 'j', callback: () => navigatePoster('next') },
+    { key: 'k', callback: () => navigatePoster('prev') },
+  ])
+
   return (
     <section id="gallery" className="py-20 px-4 bg-paper-white">
       <div className="max-w-7xl mx-auto">
@@ -336,36 +428,117 @@ export default function PosterGallery() {
 
         {/* Search and Sort Controls */}
         <motion.div
-          className="flex flex-col md:flex-row gap-4 mb-8 justify-center items-center"
+          className="flex flex-col gap-4 mb-8"
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.05 }}
           viewport={{ once: true }}
         >
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-dust-grey w-4 h-4" />
-            <input
-              type="search"
-              placeholder="Search posters, tags, or categories..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50 w-80"
-              aria-label="Search poster gallery"
-            />
+          {/* Top Row: Search, Sort, and Grid View */}
+          <div className="flex flex-col md:flex-row gap-4 justify-center items-center">
+            {/* Search Input */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-dust-grey w-4 h-4" />
+              <input
+                type="search"
+                placeholder="Search posters, tags, or categories..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10 pr-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50 w-80"
+                aria-label="Search poster gallery"
+              />
+            </div>
+
+            {/* Sort Dropdown */}
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "newest" | "popular" | "title")}
+              className="px-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50"
+              aria-label="Sort posters"
+            >
+              <option value="newest">Newest First</option>
+              <option value="popular">Most Popular</option>
+              <option value="title">Alphabetical</option>
+            </select>
+
+            {/* Grid View Options */}
+            <div className="flex gap-2 border border-dust-grey/30 rounded-lg p-1">
+              <button
+                onClick={() => setGridCols(2)}
+                className={`p-2 rounded transition-colors ${gridCols === 2 ? 'bg-crimson-red text-white' : 'hover:bg-dust-grey/20'}`}
+                aria-label="2 columns grid"
+                title="2 columns"
+              >
+                <Grid2x2 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setGridCols(3)}
+                className={`p-2 rounded transition-colors ${gridCols === 3 ? 'bg-crimson-red text-white' : 'hover:bg-dust-grey/20'}`}
+                aria-label="3 columns grid"
+                title="3 columns"
+              >
+                <Grid3x3 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setGridCols(4)}
+                className={`p-2 rounded transition-colors ${gridCols === 4 ? 'bg-crimson-red text-white' : 'hover:bg-dust-grey/20'}`}
+                aria-label="4 columns grid"
+                title="4 columns"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Sort Dropdown */}
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "newest" | "popular" | "title")}
-            className="px-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50"
-            aria-label="Sort posters"
-          >
-            <option value="newest">Newest First</option>
-            <option value="popular">Most Popular</option>
-            <option value="title">Alphabetical</option>
-          </select>
+          {/* Advanced Filters Row */}
+          <div className="flex flex-wrap gap-3 justify-center items-center">
+            <select
+              value={colorFilter}
+              onChange={(e) => setColorFilter(e.target.value)}
+              className="px-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50 text-sm"
+              aria-label="Filter by color"
+            >
+              {colors.map(color => (
+                <option key={color} value={color}>{color}</option>
+              ))}
+            </select>
+
+            <select
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              className="px-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50 text-sm"
+              aria-label="Filter by year"
+            >
+              {years.map(year => (
+                <option key={year} value={year}>{year}</option>
+              ))}
+            </select>
+
+            <select
+              value={clientFilter}
+              onChange={(e) => setClientFilter(e.target.value)}
+              className="px-4 py-2 border border-dust-grey/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-crimson-red/50 text-sm"
+              aria-label="Filter by client"
+            >
+              {clients.map(client => (
+                <option key={client} value={client}>{client}</option>
+              ))}
+            </select>
+
+            {/* Clear Filters Button */}
+            {(colorFilter !== "All Colors" || yearFilter !== "All Years" || clientFilter !== "All Clients") && (
+              <button
+                onClick={() => {
+                  setColorFilter("All Colors")
+                  setYearFilter("All Years")
+                  setClientFilter("All Clients")
+                }}
+                className="px-4 py-2 bg-dust-grey/20 text-charcoal-black rounded-lg hover:bg-crimson-red hover:text-white transition-colors text-sm font-medium"
+              >
+                Clear Advanced Filters
+              </button>
+            )}
+          </div>
         </motion.div>
 
         {/* Filter Buttons */}
@@ -444,9 +617,16 @@ export default function PosterGallery() {
         )}
 
         {/* Poster Grid */}
-        <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8" layout>
+        <motion.div
+          className={`grid gap-8 ${
+            gridCols === 2 ? 'grid-cols-1 sm:grid-cols-2' :
+            gridCols === 3 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
+            'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+          }`}
+          layout
+        >
           <AnimatePresence mode="wait">
-            {filteredPosters.map((poster, index) => (
+            {displayedPosters.map((poster, index) => (
               <motion.div
                 key={poster.id}
                 className="group cursor-pointer"
@@ -505,6 +685,8 @@ export default function PosterGallery() {
                     className="object-cover transition-transform duration-200 group-hover:scale-105"
                     priority={index < 6}
                     loading={index < 6 ? "eager" : "lazy"}
+                    placeholder="blur"
+                    blurDataURL={getPosterBlurDataURL()}
                   />
 
                   {/* Action Buttons */}
@@ -579,6 +761,50 @@ export default function PosterGallery() {
             ))}
           </AnimatePresence>
         </motion.div>
+
+        {/* Infinite Scroll Loading Indicator */}
+        {displayedCount < filteredPosters.length && (
+          <div ref={loadingRef} className="mt-12 text-center">
+            {isLoading ? (
+              <motion.div
+                className="inline-flex items-center gap-3 text-crimson-red"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <motion.div
+                  className="w-3 h-3 bg-crimson-red rounded-full"
+                  animate={{ scale: [1, 1.2, 1] }}
+                  transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
+                />
+                <motion.div
+                  className="w-3 h-3 bg-crimson-red rounded-full"
+                  animate={{ scale: [1, 1.2, 1] }}
+                  transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }}
+                />
+                <motion.div
+                  className="w-3 h-3 bg-crimson-red rounded-full"
+                  animate={{ scale: [1, 1.2, 1] }}
+                  transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }}
+                />
+                <span className="font-medium">Loading more posters...</span>
+              </motion.div>
+            ) : (
+              <p className="text-dust-grey">
+                Showing {displayedCount} of {filteredPosters.length} posters
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* All posters loaded message */}
+        {displayedCount >= filteredPosters.length && filteredPosters.length > 9 && (
+          <div className="mt-12 text-center">
+            <p className="text-dust-grey font-medium">
+              You've viewed all {filteredPosters.length} posters
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Modal */}

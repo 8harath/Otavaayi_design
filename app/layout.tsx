@@ -5,6 +5,8 @@ import "./globals.css"
 import { Toaster } from "@/components/ui/toaster"
 import "../styles/globals.css"
 import { LoaderProvider } from "@/components/ui/loader-provider"
+import { ScrollProgress } from "@/components/ui/scroll-progress"
+import Script from "next/script"
 
 const inter = Inter({
   subsets: ["latin"],
@@ -169,10 +171,26 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${anton.variable} ${robotoCondensed.variable} ${robotoMono.variable} ${jersey25.variable} font-inter antialiased`}
       >
+        <ScrollProgress />
         <LoaderProvider>
           {children}
         </LoaderProvider>
         <Toaster />
+
+        {/* Microsoft Clarity Analytics */}
+        <Script
+          id="clarity-script"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function(c,l,a,r,i,t,y){
+                  c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+                  t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+                  y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+              })(window, document, "clarity", "script", "your_clarity_project_id");
+            `,
+          }}
+        />
       </body>
     </html>
   )

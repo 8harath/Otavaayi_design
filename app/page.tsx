@@ -2,12 +2,38 @@
 
 import { useRef } from "react"
 import { motion, useScroll, useTransform } from "framer-motion"
+import dynamic from "next/dynamic"
 import HeroSection from "@/components/hero-section"
 import PosterGallery from "@/components/poster-gallery"
-import VideoShowcase from "@/components/video-showcase"
-// import ProjectsSection from "@/components/projects-section"
-import AboutSection from "@/components/about-section"
-import ContactSection from "@/components/contact-section"
+import { useServiceWorker } from "@/hooks/use-service-worker"
+
+// Code splitting for below-the-fold components
+const VideoShowcase = dynamic(() => import("@/components/video-showcase"), {
+  loading: () => (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="text-crimson-red">Loading...</div>
+    </div>
+  ),
+  ssr: true
+})
+
+const AboutSection = dynamic(() => import("@/components/about-section"), {
+  loading: () => (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="text-crimson-red">Loading...</div>
+    </div>
+  ),
+  ssr: true
+})
+
+const ContactSection = dynamic(() => import("@/components/contact-section"), {
+  loading: () => (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="text-crimson-red">Loading...</div>
+    </div>
+  ),
+  ssr: false // Contact form doesn't need SSR
+})
 
 export default function HomePage() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -17,6 +43,9 @@ export default function HomePage() {
   })
 
   const backgroundY = useTransform(scrollYProgress, [0, 1], ["0%", "50%"])
+
+  // Register service worker for caching
+  useServiceWorker()
 
   return (
     <div ref={containerRef} className="relative min-h-screen bg-paper-white overflow-x-hidden">
